@@ -65,3 +65,10 @@ dialog label:not(.ligne){display:flex;flex-direction:column;gap:4px}
 #toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);background:var(--accent);color:#231a05;padding:10px 18px;border-radius:20px;z-index:20;font-weight:600}
 
 @media (max-height:520px){#outils button{font-size:0;width:52px}}
+
+.formats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.formats button{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:6px;padding:8px 4px;font-size:13px}
+.formats i{display:block;border:2px solid var(--texte);border-radius:3px;margin:auto}
+#panFormat{right:12px;top:64px;width:320px}
+#apercuPhoto{width:100%;max-height:45dvh;object-fit:contain;background:#141222;border-radius:12px}
+.centre{justify-content:center}

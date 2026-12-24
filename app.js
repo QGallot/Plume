@@ -654,7 +654,8 @@ function majBarre() {
     const regler = f => () => { if (!deplace) preparerDeplacement(); f(); rendre(); };
     bouton("−", false, regler(() => deplace.echelle /= 1.1));
     bouton("+", false, regler(() => deplace.echelle *= 1.1));
-    bouton("Tourner", false, regler(() => deplace.angle += 15));
+    bouton("↻ 90°", false, regler(() => deplace.angle += 90));
+    bouton("Incliner", false, regler(() => deplace.angle += 15));
     bouton("Miroir", false, regler(() => deplace.miroir *= -1));
     bouton("Annuler", false, () => { deplace = null; choisirOutil("pinceau"); rendre(); });
     bouton("✔ Valider", false, () => choisirOutil("pinceau"));
@@ -673,13 +674,14 @@ $("#taille").oninput = e => { E.tailles[cleTaille()] = versTaille(e.target.value
 $("#opacite").oninput = e => { E.opacite = +e.target.value; $("#opaciteVal").textContent = E.opacite + " %"; };
 
 /* ---------- Panneaux ---------- */
-const panneaux = ["#panPinceaux", "#panCouleur", "#panCalques"];
+const panneaux = ["#panPinceaux", "#panCouleur", "#panCalques", "#panFormat"];
 function fermerPanneaux(sauf) { panneaux.forEach(p => { if (p !== sauf) $(p).hidden = true; }); }
 // Les barres passent sur deux lignes en portrait : les panneaux ne doivent pas les recouvrir
 function placerPanneaux() {
   const haut = $("#barreHaut").getBoundingClientRect().bottom, bas = innerHeight - $("#barreBas").getBoundingClientRect().top;
-  const cal = $("#panCalques").style;
-  cal.top = haut + 6 + "px"; cal.maxHeight = innerHeight - haut - 16 + "px";
+  for (const p of ["#panCalques", "#panFormat"]) {
+    $(p).style.top = haut + 6 + "px"; $(p).style.maxHeight = innerHeight - haut - 16 + "px";
+  }
   for (const p of ["#panPinceaux", "#panCouleur"]) {
     $(p).style.bottom = bas + 6 + "px"; $(p).style.maxHeight = innerHeight - bas - 16 + "px";
   }
@@ -838,6 +840,22 @@ $("#btnSymetrie").onclick = e => {
   rendre();
 };
 $("#btnImporter").onclick = () => $("#fichierPhoto").click();
+function quartDeTour(source, quarts) {
+  const couche = quarts % 2, c = creer(couche ? source.height : source.width, couche ? source.width : source.height), x = ctx2d(c);
+  x.translate(c.width / 2, c.height / 2);
+  x.rotate(quarts * Math.PI / 2);
+  x.drawImage(source, -source.width / 2, -source.height / 2);
+  return c;
+}
+let quartsPhoto = 0, photo = null;
+function apercuPhoto() {
+  const c = $("#apercuPhoto"), x = ctx2d(c), tournee = quartDeTour(photo, quartsPhoto);
+  const r = Math.min(c.width / tournee.width, c.height / tournee.height);
+  x.clearRect(0, 0, c.width, c.height);
+  x.drawImage(tournee, (c.width - tournee.width * r) / 2, (c.height - tournee.height * r) / 2, tournee.width * r, tournee.height * r);
+}
+$("#photoGauche").onclick = () => { quartsPhoto = (quartsPhoto + 3) % 4; apercuPhoto(); };
+$("#photoDroite").onclick = () => { quartsPhoto = (quartsPhoto + 1) % 4; apercuPhoto(); };
 $("#fichierPhoto").onchange = async e => {
   const f = e.target.files[0]; e.target.value = "";
   if (!f || !D) return;
@@ -845,14 +863,86 @@ $("#fichierPhoto").onchange = async e => {
   try {
     const img = await createImageBitmap(f);
     if (D !== d || occupe) return img.close();
-    terminerGeste(); validerDeplacement();
-    const k = nouveauCalque(nomLibre()), r = Math.min(D.l / img.width, D.h / img.height);
-    ctx2d(k.c).drawImage(img, (D.l - img.width * r) / 2, (D.h - img.height * r) / 2, img.width * r, img.height * r);
+    // réduite dès le départ : une photo d'appareil est bien plus grande que la feuille
+    const r = Math.min(1, 2048 / Math.max(img.width, img.height));
+    photo = creer(Math.max(1, Math.round(img.width * r)), Math.max(1, Math.round(img.height * r)));
+    ctx2d(photo).drawImage(img, 0, 0, photo.width, photo.height);
     img.close();
-    ajouterCalque(k);
-    if (E.outil === "deplacer") preparerDeplacement();
-  } catch { dire("Impossible de lire cette image."); }
+  } catch { return dire("Impossible de lire cette image."); }
+  quartsPhoto = 0; $("#photoFeuille").checked = false; apercuPhoto();
+  const dlg = $("#dlgPhoto");
+  dlg.returnValue = "non";
+  dlg.onclose = () => {
+    if (dlg.returnValue === "oui" && D === d) poserPhoto(quartDeTour(photo, quartsPhoto), $("#photoFeuille").checked);
+    photo = null;
+  };
+  dlg.showModal();
 };
+function poserPhoto(image, adapter) {
+  terminerGeste(); validerDeplacement();
+  if (D.calques.length >= maxCalques()) return dire("Nombre maximum de calques atteint.");
+  if (adapter) {
+    const r = 2048 / Math.max(image.width, image.height);
+    changerFormat(Math.max(64, Math.round(image.width * r)), Math.max(64, Math.round(image.height * r)));
+  }
+  const k = nouveauCalque(nomLibre()), r = Math.min(D.l / image.width, D.h / image.height);
+  ctx2d(k.c).drawImage(image, (D.l - image.width * r) / 2, (D.h - image.height * r) / 2, image.width * r, image.height * r);
+  ajouterCalque(k);
+  if (E.outil === "deplacer") preparerDeplacement();
+}
+
+/* ---------- Format de la feuille ---------- */
+const FORMATS = [
+  ["Portrait", 1440, 2048], ["Paysage", 2048, 1440], ["Carré", 1600, 1600],
+  ["Photo debout", 1536, 2048], ["Photo couchée", 2048, 1536], ["Écran large", 1920, 1080],
+  ["Téléphone", 1080, 1920], ["Bannière", 2048, 768],
+];
+function tuileFormat(nom, l, h, actif, clic) {
+  const b = document.createElement("button"), forme = document.createElement("i"), r = 38 / Math.max(l, h);
+  b.type = "button"; if (actif) b.className = "actif";
+  forme.style.width = l * r + "px"; forme.style.height = h * r + "px";
+  b.append(forme, nom); b.onclick = clic;
+  return b;
+}
+let formatChoisi = 0;
+function listeNouveau() {
+  const cible = $("#nvFormats"); cible.innerHTML = "";
+  FORMATS.forEach(([nom, l, h], i) => cible.append(tuileFormat(nom, l, h, i === formatChoisi, () => { formatChoisi = i; listeNouveau(); })));
+}
+function creerSurfaces(l, h) {
+  [trait, tmp, comp, masque] = [creer(l, h), creer(l, h), creer(l, h), creer(l, h)];
+  traitX = ctx2d(trait); tmpX = ctx2d(tmp); compX = comp.getContext("2d", { willReadFrequently: false });
+}
+// angle en quarts de tour ; sans rotation, le dessin est ajusté en entier dans la nouvelle feuille
+function changerFormat(l, h, quarts = 0) {
+  terminerGeste(); validerDeplacement();
+  if (l === D.l && h === D.h && !quarts) return;
+  const avant = { l: D.l, h: D.h, calques: D.calques, actif: D.actif };
+  const echelle = quarts ? 1 : Math.min(l / D.l, h / D.h);
+  const calques = D.calques.map(k => {
+    const c = creer(l, h), x = ctx2d(c);
+    x.translate(l / 2, h / 2); x.rotate(quarts * Math.PI / 2); x.scale(echelle, echelle);
+    x.drawImage(k.c, -D.l / 2, -D.h / 2);
+    return { ...k, c };
+  });
+  const apres = { l, h, calques, actif: D.actif };
+  const poser = s => {
+    D.l = s.l; D.h = s.h; D.calques = [...s.calques]; D.actif = s.actif;
+    creerSurfaces(s.l, s.h); centrer(); rendre();
+  };
+  poser(apres);
+  memoriser({ octets: calques.length * (avant.l * avant.h + l * h) * 4, defaire: () => poser(avant), refaire: () => poser(apres) });
+  if (E.outil === "deplacer") preparerDeplacement();
+  majCalques();
+}
+function listeFormat() {
+  const cible = $("#listeFormats"); cible.innerHTML = "";
+  FORMATS.forEach(([nom, l, h]) => cible.append(tuileFormat(nom, l, h, l === D.l && h === D.h, () => { changerFormat(l, h); listeFormat(); })));
+}
+$("#btnFormat").onclick = () => { listeFormat(); basculer("#panFormat"); };
+$("#tournerGauche").onclick = () => { changerFormat(D.h, D.l, 3); listeFormat(); };
+$("#tournerDroite").onclick = () => { changerFormat(D.h, D.l, 1); listeFormat(); };
+
 $("#btnExporter").onclick = async () => {
   terminerGeste(); validerDeplacement(); composer(compX);
   const blob = await new Promise(ok => comp.toBlob(ok, "image/png"));
@@ -890,14 +980,14 @@ function sauver() {
   const mini = creer(Math.round(400 * d.l / Math.max(d.l, d.h)), Math.round(400 * d.h / Math.max(d.l, d.h)));
   ctx2d(mini).drawImage(comp, 0, 0, mini.width, mini.height);
   // toBlob fige l'image au moment de l'appel : inutile de copier chaque calque
-  const calques = d.calques.map(k => ({ ...k })), actif = d.actif;
+  const calques = d.calques.map(k => ({ ...k })), actif = d.actif, { l, h } = d;
   const encodage = Promise.all([enBlob(mini), ...calques.map(k => enBlob(k.c))]);
   encodage.catch(() => {});
   enCours++;
   file = file.then(() => encodage).then(async ([apercu, ...images]) => {
     if (imagesPerdues) return false;
     await transaction(["fiches", "dessins"], "readwrite", t => {
-      t.objectStore("fiches").put({ id: d.id, nom: d.nom, l: d.l, h: d.h, maj: Date.now(), apercu });
+      t.objectStore("fiches").put({ id: d.id, nom: d.nom, l, h, maj: Date.now(), apercu });
       t.objectStore("dessins").put({ id: d.id, fond: d.fond, actif, calques: calques.map((k, i) => ({ ...k, c: images[i] })) });
     });
     return true;
@@ -924,8 +1014,7 @@ addEventListener("pagehide", mettreAlAbri);
 function preparer(d) {
   D = d; annules = []; refaits = []; geste = null; deplace = null; dessinateur = null; doigts.clear();
   glisse = pincement = tape = null; aSauver = false; depuis = 0; clearTimeout(minuterie); quitterQuandMeme = 0;
-  [trait, tmp, comp, masque] = [creer(d.l, d.h), creer(d.l, d.h), creer(d.l, d.h), creer(d.l, d.h)];
-  traitX = ctx2d(trait); tmpX = ctx2d(tmp); compX = comp.getContext("2d", { willReadFrequently: false });
+  creerSurfaces(d.l, d.h);
   memoireMax = (navigator.deviceMemory || 4) <= 2 ? 90e6 : 220e6;
   $("#galerie").hidden = true; $("#atelier").hidden = false;
   fermerPanneaux(); choisirOutil("pinceau"); majHistorique(); majCouleur();
@@ -1010,11 +1099,12 @@ $("#btnNouveau").onclick = () => {
   if (occupe) return;
   const d = $("#dlgNouveau");
   $("#nvNom").value = "Mon dessin " + ($("#grille").children.length + 1);
+  listeNouveau();
   d.returnValue = "non"; d.showModal();
 };
 $("#dlgNouveau").onclose = () => {
   if ($("#dlgNouveau").returnValue !== "oui") return;
-  const [l, h] = $("#nvFormat").value.split("x").map(Number);
+  const [, l, h] = FORMATS[formatChoisi];
   const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
   const d = { id, nom: $("#nvNom").value.trim() || "Mon dessin", l, h, fond: $("#nvTransparent").checked ? null : "#ffffff", calques: [], actif: 0 };
   D = d;

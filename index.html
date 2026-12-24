@@ -30,6 +30,7 @@
     <button id="btnSymetrie">Symétrie</button>
     <button id="btnMiroirVue">Retourner la vue</button>
     <button id="btnCentrer">Centrer</button>
+    <button id="btnFormat">Format</button>
     <button id="btnImporter">Photo</button>
     <button id="btnExporter">Partager</button>
     <button id="btnCalques">Calques</button>
@@ -66,6 +67,15 @@
     <div id="recentes" class="pastilles"></div>
   </div>
 
+  <div id="panFormat" class="panneau" hidden>
+    <div class="ligne">
+      <button id="tournerGauche">↺ Tourner</button>
+      <button id="tournerDroite">↻ Tourner</button>
+    </div>
+    <small>Changer le format de la feuille</small>
+    <div id="listeFormats" class="formats"></div>
+  </div>
+
   <div id="panCalques" class="panneau" hidden>
     <div class="ligne">
       <button id="calAjouter">+ Calque</button>
@@ -98,18 +108,27 @@
   <form method="dialog">
     <h2>Nouveau dessin</h2>
     <label>Nom <input id="nvNom" type="text" maxlength="40"></label>
-    <label>Format
-      <select id="nvFormat">
-        <option value="1600x1600">Carré</option>
-        <option value="1440x2048" selected>Portrait</option>
-        <option value="2048x1440">Paysage</option>
-        <option value="1080x1920">Fond d'écran téléphone</option>
-      </select>
-    </label>
+    <div id="nvFormats" class="formats" role="radiogroup" aria-label="Format"></div>
     <label class="ligne"><input id="nvTransparent" type="checkbox"> Fond transparent</label>
     <div class="ligne fin">
       <button type="button" data-annuler>Annuler</button>
       <button value="oui" class="principal">Créer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgPhoto">
+  <form method="dialog">
+    <h2>Ma photo</h2>
+    <canvas id="apercuPhoto" width="320" height="320"></canvas>
+    <div class="ligne centre">
+      <button type="button" id="photoGauche">↺ Tourner</button>
+      <button type="button" id="photoDroite">↻ Tourner</button>
+    </div>
+    <label class="ligne"><input id="photoFeuille" type="checkbox"> Mettre la feuille au format de la photo</label>
+    <div class="ligne fin">
+      <button type="button" data-annuler>Annuler</button>
+      <button value="oui" class="principal">Ajouter</button>
     </div>
   </form>
 </dialog>

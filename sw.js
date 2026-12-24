@@ -1,5 +1,5 @@
 // Permet à Plume de fonctionner sans internet. Changer le numéro après chaque mise à jour.
-const VERSION = "plume-3";
+const VERSION = "plume-4";
 const FICHIERS = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "icone-192.png", "icone-512.png"];
 self.addEventListener("install", e => e.waitUntil(
   caches.open(VERSION).then(c => c.addAll(FICHIERS.map(f => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting())
