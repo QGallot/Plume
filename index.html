@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1d1a2e">
+<title>Plume</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<section id="galerie">
+  <header>
+    <h1>✒️ Plume</h1>
+    <button id="btnNouveau" class="principal">+ Nouveau dessin</button>
+  </header>
+  <div id="grille"></div>
+  <p id="vide">Aucun dessin pour l'instant. Touche « Nouveau dessin » pour commencer.</p>
+</section>
+
+<section id="atelier" hidden>
+  <div id="barreHaut" class="barre">
+    <button id="btnRetour" title="Mes dessins">⬅ Mes dessins</button>
+    <span class="ressort"></span>
+    <button id="btnAnnuler" title="Annuler">↶</button>
+    <button id="btnRefaire" title="Refaire">↷</button>
+    <button id="btnSymetrie">Symétrie</button>
+    <button id="btnMiroirVue">Retourner la vue</button>
+    <button id="btnCentrer">Centrer</button>
+    <button id="btnImporter">Photo</button>
+    <button id="btnExporter">Partager</button>
+    <button id="btnCalques">Calques</button>
+  </div>
+
+  <div id="outils" class="barre">
+    <button data-outil="pinceau" class="actif"><b>🖌️</b>Pinceau</button>
+    <button data-outil="gomme"><b>🧽</b>Gomme</button>
+    <button data-outil="remplir"><b>🪣</b>Remplir</button>
+    <button data-outil="pipette"><b>💧</b>Pipette</button>
+    <button data-outil="forme"><b>📐</b>Formes</button>
+    <button data-outil="texte"><b>🔤</b>Texte</button>
+    <button data-outil="deplacer"><b>✋</b>Déplacer</button>
+  </div>
+
+  <div id="scene"><canvas id="vue"></canvas></div>
+
+  <div id="barreBas" class="barre">
+    <button id="btnPinceaux">Crayon</button>
+    <label>Taille <input id="taille" type="range" min="0" max="100"><output id="tailleVal"></output></label>
+    <label>Opacité <input id="opacite" type="range" min="1" max="100"><output id="opaciteVal"></output></label>
+    <div id="options"></div>
+    <button id="btnCouleur" title="Couleur"><i id="pastille"></i></button>
+  </div>
+
+  <div id="panPinceaux" class="panneau" hidden></div>
+
+  <div id="panCouleur" class="panneau" hidden>
+    <canvas id="carreSV" width="220" height="180"></canvas>
+    <input id="teinte" type="range" min="0" max="359" aria-label="Teinte">
+    <label class="ligne">Code <input id="hex" type="text" maxlength="7"></label>
+    <div id="palette" class="pastilles"></div>
+    <small>Dernières couleurs</small>
+    <div id="recentes" class="pastilles"></div>
+  </div>
+
+  <div id="panCalques" class="panneau" hidden>
+    <div class="ligne">
+      <button id="calAjouter">+ Calque</button>
+      <button id="calDupliquer">Copier</button>
+      <button id="calFusionner">Fusionner ↓</button>
+      <button id="calSupprimer">🗑</button>
+    </div>
+    <div id="listeCalques"></div>
+    <label class="ligne">Opacité <input id="calOpacite" type="range" min="0" max="100"></label>
+    <label class="ligne">Mélange
+      <select id="calMode">
+        <option value="source-over">Normal</option>
+        <option value="multiply">Produit (ombres)</option>
+        <option value="screen">Écran (lumière)</option>
+        <option value="overlay">Incrustation</option>
+        <option value="lighter">Addition</option>
+        <option value="darken">Assombrir</option>
+        <option value="lighten">Éclaircir</option>
+      </select>
+    </label>
+    <label class="ligne"><input id="calAlpha" type="checkbox"> Verrouiller la transparence</label>
+    <label class="ligne"><input id="calEcrete" type="checkbox"> Écrêter sur le calque du dessous</label>
+    <label class="ligne"><input id="doigtDessine" type="checkbox"> Dessiner avec le doigt</label>
+  </div>
+</section>
+
+<input id="fichierPhoto" type="file" accept="image/*" hidden>
+
+<dialog id="dlgNouveau">
+  <form method="dialog">
+    <h2>Nouveau dessin</h2>
+    <label>Nom <input id="nvNom" type="text" maxlength="40"></label>
+    <label>Format
+      <select id="nvFormat">
+        <option value="1600x1600">Carré</option>
+        <option value="1440x2048" selected>Portrait</option>
+        <option value="2048x1440">Paysage</option>
+        <option value="1080x1920">Fond d'écran téléphone</option>
+      </select>
+    </label>
+    <label class="ligne"><input id="nvTransparent" type="checkbox"> Fond transparent</label>
+    <div class="ligne fin">
+      <button type="button" data-annuler>Annuler</button>
+      <button value="oui" class="principal">Créer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgSaisie">
+  <form method="dialog">
+    <h2 id="saisieTitre"></h2>
+    <input id="saisieChamp" type="text" maxlength="80">
+    <div class="ligne fin">
+      <button type="button" data-annuler>Annuler</button>
+      <button value="oui" class="principal">Valider</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

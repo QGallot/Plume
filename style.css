@@ -1,0 +1,67 @@
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{color-scheme:dark;--fond:#1d1a2e;--surface:#2a2642;--bord:#474168;--texte:#f4f2ff;--doux:#bdb7dd;--accent:#ffb547}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--fond);color:var(--texte);font:16px system-ui,sans-serif;overscroll-behavior:none;user-select:none}
+[hidden]{display:none!important}
+button,select,input[type=text]{font:inherit;color:var(--texte);background:var(--surface);border:1px solid var(--bord);border-radius:12px;padding:8px 14px;min-height:44px}
+button{cursor:pointer}
+button:disabled{opacity:.35}
+button.principal{background:var(--accent);border-color:var(--accent);color:#231a05;font-weight:700}
+button.actif{border-color:var(--accent);background:#4a3f66}
+input[type=range]{accent-color:var(--accent);height:36px}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
+
+#galerie{height:100%;overflow:auto;padding:20px}
+#galerie header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+#grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px;margin-top:18px}
+.carte{background:var(--surface);border:1px solid var(--bord);border-radius:16px;padding:8px}
+.carte img{width:100%;aspect-ratio:1;object-fit:contain;background:#fff;border-radius:10px;display:block}
+.carte span{display:block;margin:8px 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.carte div{display:flex;gap:6px}
+.carte button{flex:1;padding:4px;min-height:40px}
+#vide{color:var(--doux);text-align:center;margin-top:60px}
+
+#atelier{height:100dvh;display:grid;grid-template:"haut haut" auto "outils scene" 1fr "bas bas" auto / auto 1fr}
+.barre{background:var(--surface);display:flex;gap:8px;padding:6px;align-items:center}
+#barreHaut{grid-area:haut;flex-wrap:wrap;justify-content:flex-end}
+#barreHaut button{white-space:nowrap;padding:8px 10px}
+.ressort{flex:1}
+#outils{grid-area:outils;flex-direction:column;overflow-y:auto;min-height:0}
+#outils button{display:flex;flex-direction:column;align-items:center;font-size:11px;padding:5px;width:64px;flex:none}
+#outils b{font-size:21px;font-weight:400}
+#scene{grid-area:scene;position:relative;overflow:hidden;min-width:0;min-height:0;background:#141222}
+#vue{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#barreBas{grid-area:bas;flex-wrap:wrap;justify-content:center}
+#barreBas label{display:flex;align-items:center;gap:8px;color:var(--doux)}
+#barreBas output{width:3.2em;color:var(--texte)}
+#options{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#pastille{display:block;width:30px;height:30px;border-radius:50%;border:2px solid #fff;background:#000}
+
+.panneau{position:fixed;background:var(--surface);border:1px solid var(--bord);border-radius:16px;padding:12px;z-index:5;box-shadow:0 12px 40px #000a;max-height:calc(100dvh - 150px);overflow:auto;display:flex;flex-direction:column;gap:10px}
+#panPinceaux{left:12px;bottom:72px;width:300px}
+#panPinceaux button{display:flex;align-items:center;gap:10px;flex:none}
+#panPinceaux canvas{margin-left:auto;background:#fff;border-radius:8px}
+#panCouleur{right:12px;bottom:72px;width:246px}
+#carreSV{border-radius:10px;touch-action:none;flex:none}
+#teinte{appearance:none;width:100%;height:22px;border-radius:11px;background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);flex:none}
+#teinte::-webkit-slider-thumb{appearance:none;width:26px;height:26px;border-radius:50%;background:#fff;border:3px solid #222}
+#hex{width:120px}
+.pastilles{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.pastilles button{min-height:0;aspect-ratio:1;padding:0;border-radius:50%}
+#panCalques{right:12px;top:64px;width:310px}
+#listeCalques{display:flex;flex-direction:column;gap:6px;max-height:240px;overflow:auto;flex:none}
+.calque{display:flex;gap:8px;align-items:center;padding:6px;border:1px solid var(--bord);border-radius:12px;flex:none}
+.calque.actif{border-color:var(--accent);background:#4a3f66}
+.calque canvas{width:46px;height:46px;object-fit:contain;background:#fff;border-radius:6px}
+.calque span{flex:1}
+.calque button{min-height:36px;padding:2px 8px}
+.ligne{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fin{justify-content:flex-end}
+
+dialog{background:var(--surface);color:var(--texte);border:1px solid var(--bord);border-radius:18px;width:min(92vw,380px)}
+dialog::backdrop{background:#000a}
+dialog form{display:flex;flex-direction:column;gap:12px}
+dialog h2{margin:0}
+dialog label:not(.ligne){display:flex;flex-direction:column;gap:4px}
+#toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);background:var(--accent);color:#231a05;padding:10px 18px;border-radius:20px;z-index:20;font-weight:600}
+
+@media (max-height:520px){#outils button{font-size:0;width:52px}}
