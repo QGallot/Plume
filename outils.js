@@ -1,9 +1,22 @@
 "use strict";
 /* ---------- Sélection ---------- */
 // sel : image de la taille du dessin, opaque là où l'on a le droit de modifier (null = partout)
-let sel = null, voile = null, selT = null;
+let sel = null, selBoite = null, voile = null, selT = null;
 
+// Rectangle qui entoure les pixels sélectionnés, null s'il n'y en a aucun
+function boiteDe(c) {
+  const { width: l, height: h } = c, d = new Uint32Array(ctx2d(c).getImageData(0, 0, l, h).data.buffer);
+  let x1 = l, y1 = h, x2 = 0, y2 = 0;
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < l; x++, i++) {
+    if (!d[i]) continue;
+    if (x < x1) x1 = x; if (x >= x2) x2 = x + 1; if (y < y1) y1 = y; y2 = y + 1;
+  }
+  return x2 ? { x1, y1, x2, y2 } : null;
+}
 function definirSelection(masque) {
+  selBoite = masque && boiteDe(masque);
+  // une sélection vide (tracée hors de la feuille) bloquerait tous les outils
+  if (masque && !selBoite) { masque = null; dire("Rien de sélectionné : trace la sélection sur la feuille."); }
   sel = masque; voile = null;
   if (sel) {
     voile = creer(D.l, D.h);
@@ -14,7 +27,9 @@ function definirSelection(masque) {
   if (E.outil === "deplacer") preparerDeplacement();
   majBarre(); rendre();
 }
-function oublierSelection() { sel = voile = selT = null; }
+function oublierSelection() { sel = selBoite = voile = selT = null; }
+// Vrai si le rectangle ne touche pas la sélection : rien n'y changera
+const horsSelection = r => !!selBoite && (r.x2 <= selBoite.x1 || r.x1 >= selBoite.x2 || r.y2 <= selBoite.y1 || r.y1 >= selBoite.y2);
 // Ne garde d'une image que la partie sélectionnée
 function limiter(image) {
   if (!sel) return image;
@@ -110,20 +125,26 @@ function continuerRetouche(p) {
   g.dernier = avant;
   rendre();
 }
+// Rien ne change hors de la sélection : dehors l'image d'avant, dedans la nouvelle
+function borner(c, avant, nouveau) {
+  const dedans = limiter(nouveau);
+  c.save();
+  c.globalCompositeOperation = "copy"; c.drawImage(avant, 0, 0);
+  c.globalCompositeOperation = "destination-out"; c.drawImage(sel, 0, 0);
+  c.globalCompositeOperation = "lighter"; c.drawImage(dedans, 0, 0);
+  c.restore();
+}
+function apercuRetouche() {
+  borner(tmpX, geste.avant, geste.calque.c);
+  return tmp;
+}
 function finirRetouche() {
   const g = geste, k = g.calque, c = ctx2d(k.c);
   geste = null;
-  if (sel) {   // rien ne change en dehors de la sélection
-    const dedans = copie(limiter(k.c));
-    c.save();
-    c.globalCompositeOperation = "copy"; c.drawImage(g.avant, 0, 0);
-    c.globalCompositeOperation = "destination-out"; c.drawImage(sel, 0, 0);
-    c.globalCompositeOperation = "lighter"; c.drawImage(dedans, 0, 0);
-    c.restore();
-  }
+  if (sel) borner(c, g.avant, k.c);
   const x = Math.max(0, Math.floor(g.rect.x1)), y = Math.max(0, Math.floor(g.rect.y1));
   const l = Math.min(D.l, Math.ceil(g.rect.x2)) - x, h = Math.min(D.h, Math.ceil(g.rect.y2)) - y;
-  if (l > 0 && h > 0) {
+  if (l > 0 && h > 0 && !horsSelection(g.rect)) {
     const avant = ctx2d(g.avant).getImageData(x, y, l, h), apres = c.getImageData(x, y, l, h);
     memoriser({ octets: l * h * 8, defaire: () => c.putImageData(avant, x, y), refaire: () => c.putImageData(apres, x, y) });
   }
@@ -157,19 +178,31 @@ const FILTRES = [
   ["Plus sombre", "brightness(0.8)"], ["Plus de contraste", "contrast(1.35)"], ["Couleurs vives", "saturate(1.8)"],
   ["Couleurs inversées", "invert(1)"], ["Autres teintes", "hue-rotate(90deg)"], ["Flou", "blur(8px)"], ["Gros pixels", null],
 ];
+function prolonger(c, m) {
+  const { width: l, height: h } = c, g = creer(l + 2 * m, h + 2 * m), x = ctx2d(g);
+  const bandes = n => [[0, 1, 0, m], [0, n, m, n], [n - 1, 1, m + n, m]];
+  for (const [sx, sl, dx, dl] of bandes(l)) for (const [sy, sh, dy, dh] of bandes(h)) x.drawImage(c, sx, sy, sl, sh, dx, dy, dl, dh);
+  return g;
+}
 function filtrer(filtre) {
   terminerGeste(); validerDeplacement();
   const k = cal();
   if (!k.visible) return dire("Ce calque est masqué.");
   const r = creer(D.l, D.h), x = ctx2d(r);
-  if (filtre) { x.filter = filtre; x.drawImage(k.c, 0, 0); x.filter = "none"; }
+  const flou = filtre && filtre.startsWith("blur");
+  if (flou) {   // bords prolongés : sinon le tour de la feuille devient transparent
+    x.filter = filtre; x.drawImage(prolonger(k.c, 24), -24, -24); x.filter = "none";
+  } else if (filtre) { x.filter = filtre; x.drawImage(k.c, 0, 0); x.filter = "none"; }
   else {
     const petit = creer(Math.ceil(D.l / 18), Math.ceil(D.h / 18));
     ctx2d(petit).drawImage(k.c, 0, 0, petit.width, petit.height);
     x.imageSmoothingEnabled = false; x.drawImage(petit, 0, 0, D.l, D.h);
   }
   modifierPixels(k, { x1: 0, y1: 0, x2: D.l, y2: D.h }, c => {
-    if (sel) {
+    // transparence verrouillée : le flou et les gros pixels ne doivent pas déborder du dessin
+    if (k.alpha && (flou || !filtre)) {
+      c.globalCompositeOperation = "source-atop"; c.drawImage(limiter(r), 0, 0);
+    } else if (sel) {
       const dedans = limiter(r);
       c.globalCompositeOperation = "destination-out"; c.drawImage(sel, 0, 0);
       c.globalCompositeOperation = "lighter"; c.drawImage(dedans, 0, 0);
@@ -187,7 +220,12 @@ $("#btnFiltres").onclick = () => basculer("#panFiltres");
 
 /* ---------- Boutons − et + des curseurs ---------- */
 document.querySelectorAll("[data-pas]").forEach(b => b.onclick = () => {
-  const i = $(b.dataset.curseur);
-  i.value = +i.value + +b.dataset.pas;
-  i.dispatchEvent(new Event("input"));
+  const i = $(b.dataset.curseur), sortie = i.parentElement.querySelector("output"), avant = sortie.textContent;
+  // sur les petites tailles, un cran du curseur ne change pas le nombre : on continue jusqu'à ce qu'il bouge
+  do {
+    const v = i.value;
+    i.value = +v + +b.dataset.pas;
+    if (i.value === v) break;
+    i.dispatchEvent(new Event("input"));
+  } while (sortie.textContent === avant);
 });

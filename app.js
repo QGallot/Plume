@@ -135,7 +135,11 @@ function composer(cible) {
   if (D.fond) { cible.fillStyle = D.fond; cible.fillRect(0, 0, D.l, D.h); }
   let support = null;  // calque qui sert de masque aux calques écrêtés
   D.calques.forEach((k, i) => {
-    const source = i === D.actif && ((geste && geste.type !== "retouche") || deplace) ? apercuActif(k) : k.c;
+    let source = k.c;
+    if (i === D.actif) {
+      if (geste && geste.type === "retouche") { if (sel) source = apercuRetouche(); }
+      else if (geste || deplace) source = apercuActif(k);
+    }
     let image = source;
     if (!k.ecrete) support = { k, image: source };
     else if (support) {
@@ -219,7 +223,7 @@ function memoriser(action) {
 function modifierPixels(k, rect, dessin) {
   const x = Math.max(0, Math.floor(rect.x1)), y = Math.max(0, Math.floor(rect.y1));
   const l = Math.min(D.l, Math.ceil(rect.x2)) - x, h = Math.min(D.h, Math.ceil(rect.y2)) - y;
-  if (l <= 0 || h <= 0) return;
+  if (l <= 0 || h <= 0 || horsSelection(rect)) return;
   const c = ctx2d(k.c), avant = c.getImageData(x, y, l, h);
   c.save(); dessin(c); c.restore();
   const apres = c.getImageData(x, y, l, h);
@@ -298,6 +302,7 @@ function commencerTrait(p) {
   const gomme = E.outil === "gomme";
   if (!cal().visible) return dire("Ce calque est masqué : touche l'œil pour l'afficher.");
   if (estRetouche(E.outil)) return commencerRetouche(p);
+  if (gomme && cal().alpha) return dire("Transparence verrouillée : décoche-la dans « Calques » pour gommer.");
   const P = gomme ? { pointe: "dure", esp: .08, flux: 1, pTaille: .4, pFlux: 0 } : PINCEAUX[E.pinceau];
   geste = {
     type: E.outil === "forme" ? "forme" : "trait", gomme,
@@ -454,18 +459,27 @@ async function ecrire(p) {
   const police = `bold ${h}px system-ui, sans-serif`;
   traitX.font = police;
   const l = traitX.measureText(t).width;
+  const poserTexte = x => {
+    x.font = police; x.textAlign = "center"; x.textBaseline = "middle";
+    x.fillStyle = E.couleur; x.fillText(t, p.x, p.y);
+  };
   modifierPixels(k, { x1: p.x - l / 2 - h, y1: p.y - h, x2: p.x + l / 2 + h, y2: p.y + h }, c => {
-    c.font = police; c.textAlign = "center"; c.textBaseline = "middle";
-    c.fillStyle = E.couleur; c.globalAlpha = E.opacite / 100;
+    c.globalAlpha = E.opacite / 100;
     if (k.alpha) c.globalCompositeOperation = "source-atop";
-    c.fillText(t, p.x, p.y);
+    if (!sel) return poserTexte(c);
+    const image = creer(D.l, D.h);
+    poserTexte(ctx2d(image));
+    c.drawImage(limiter(image), 0, 0);
   });
   majCalques(); rendre();
 }
 
 /* ---------- Déplacer / redimensionner un calque ---------- */
 function preparerDeplacement() {
-  deplace = { x: 0, y: 0, echelle: 1, angle: 0, miroir: 1 };
+  // on tourne et agrandit autour du milieu de la sélection, sinon du milieu de la feuille
+  const b = sel && selBoite;
+  deplace = { x: 0, y: 0, echelle: 1, angle: 0, miroir: 1,
+    cx: b ? Math.round((b.x1 + b.x2) / 2) : D.l / 2, cy: b ? Math.round((b.y1 + b.y2) / 2) : D.h / 2 };
   rendre();
 }
 function dessinerDeplace(c, source = cal().c) {
@@ -476,11 +490,14 @@ function dessinerDeplace(c, source = cal().c) {
     c.globalCompositeOperation = "destination-out"; c.drawImage(sel, 0, 0);
     c.globalCompositeOperation = "source-over";
   }
-  c.translate(D.l / 2 + d.x, D.h / 2 + d.y);
+  transformer(c, d);
+  c.drawImage(limiter(source), -d.cx, -d.cy);
+  c.restore();
+}
+function transformer(c, d) {
+  c.translate(d.cx + d.x, d.cy + d.y);
   c.rotate(d.angle * Math.PI / 180);
   c.scale(d.echelle * d.miroir, d.echelle);
-  c.drawImage(limiter(source), -D.l / 2, -D.h / 2);
-  c.restore();
 }
 function validerDeplacement() {
   const d = deplace;
@@ -492,11 +509,15 @@ function validerDeplacement() {
       dessinerDeplace(c, source);
     });
     if (sel) {   // la sélection suit ce qui a été déplacé
-      const m = creer(D.l, D.h), x = ctx2d(m);
-      x.translate(D.l / 2 + d.x, D.h / 2 + d.y); x.rotate(d.angle * Math.PI / 180); x.scale(d.echelle * d.miroir, d.echelle);
-      x.drawImage(sel, -D.l / 2, -D.h / 2);
+      const m = creer(D.l, D.h), x = ctx2d(m), avant = sel, action = annules[annules.length - 1];
+      transformer(x, d);
+      x.drawImage(sel, -d.cx, -d.cy);
       deplace = null; definirSelection(m);
-      if (E.outil === "deplacer") deplace = null;
+      // annuler ou refaire ramène aussi la sélection avec le dessin
+      const apres = sel, { defaire, refaire } = action;
+      action.octets += D.l * D.h * 4;
+      action.defaire = () => { defaire(); if (sel === apres) definirSelection(avant); };
+      action.refaire = () => { refaire(); if (sel === avant) definirSelection(apres); };
     }
   }
   deplace = null; majCalques(); rendre();
@@ -676,8 +697,10 @@ function majBarre() {
     bouton("Suivre tous les calques", E.refTous, () => { E.refTous = !E.refTous; majBarre(); });
   }
   if (sel) {
-    bouton("Inverser la sélection", false, inverserSelection);
-    bouton("Désélectionner", false, () => definirSelection(null));
+    // un déplacement en cours est validé d'abord, pour ne pas être perdu
+    const surSelection = f => () => { terminerGeste(); validerDeplacement();f(); if (E.outil === "deplacer" && !deplace) preparerDeplacement(); };
+    bouton("Inverser la sélection", false, surSelection(inverserSelection));
+    bouton("Désélectionner", false, surSelection(() => definirSelection(null)));
   }
   if (E.outil === "forme") {
     [["ligne", "Ligne"], ["rectangle", "Rectangle"], ["ovale", "Ovale"], ["coeur", "Cœur"]].forEach(([k, n]) =>
@@ -701,6 +724,8 @@ function majBarre() {
 }
 function choisirOutil(o) {
   terminerGeste();
+  // un doigt encore posé (lasso, remplir, déplacement) appartient à l'ancien outil : on l'oublie
+  if (glisse) { glisse = null; dessinateur = null; }
   if (deplace) validerDeplacement();
   E.outil = o;
   document.querySelectorAll("#outils button").forEach(b => b.classList.toggle("actif", b.dataset.outil === o));
@@ -830,7 +855,7 @@ function majCalques() {
   $("#calSupprimer").disabled = D.calques.length === 1;
 }
 $("#btnCalques").onclick = () => { validerDeplacement(); if (E.outil === "deplacer") choisirOutil("pinceau"); basculer("#panCalques"); majCalques(); };
-const maxCalques = () => Math.max(4, Math.min(16, Math.floor(130e6 / (D.l * D.h * 4)) + 4));
+const maxCalques = (l = D.l, h = D.h) => Math.max(4, Math.min(16, Math.floor(130e6 / (l * h * 4)) + 4));
 function ajouterCalque(k) {
   if (D.calques.length >= maxCalques()) return dire("Nombre maximum de calques atteint (" + maxCalques() + ").");
   modifierPile(() => { D.calques.splice(D.actif + 1, 0, k); D.actif++; });
@@ -918,11 +943,11 @@ $("#fichierPhoto").onchange = async e => {
 };
 function poserPhoto(image, adapter) {
   terminerGeste(); validerDeplacement();
-  if (D.calques.length >= maxCalques()) return dire("Nombre maximum de calques atteint.");
-  if (adapter) {
-    const r = 2048 / Math.max(image.width, image.height);
-    changerFormat(Math.max(64, Math.round(image.width * r)), Math.max(64, Math.round(image.height * r)));
-  }
+  const e = 2048 / Math.max(image.width, image.height);
+  const [l, h] = adapter ? [image.width, image.height].map(n => Math.max(64, Math.round(n * e))) : [D.l, D.h];
+  // vérifié avec la taille finale, pour ne pas changer la feuille puis refuser la photo
+  if (D.calques.length >= maxCalques(l, h)) return dire("Nombre maximum de calques atteint.");
+  if (adapter) changerFormat(l, h);
   const k = nouveauCalque(nomLibre()), r = Math.min(D.l / image.width, D.h / image.height);
   ctx2d(k.c).drawImage(image, (D.l - image.width * r) / 2, (D.h - image.height * r) / 2, image.width * r, image.height * r);
   ajouterCalque(k);
@@ -966,7 +991,7 @@ function changerFormat(l, h, quarts = 0) {
   const apres = { l, h, calques, actif: D.actif };
   const poser = s => {
     oublierSelection(); D.l = s.l; D.h = s.h; D.calques = [...s.calques]; D.actif = s.actif;
-    creerSurfaces(s.l, s.h); centrer(); rendre();
+    creerSurfaces(s.l, s.h); if (deplace) preparerDeplacement(); majBarre(); centrer(); rendre();
   };
   poser(apres);
   memoriser({ octets: calques.length * (avant.l * avant.h + l * h) * 4, defaire: () => poser(avant), refaire: () => poser(apres) });
@@ -1129,6 +1154,7 @@ $("#btnRetour").onclick = async () => {
     return dire("Pas enregistré ! Touche « Partager » pour garder l'image, ou encore « Mes dessins » pour quitter.");
   }
   clearTimeout(minuterie); aSauver = false; file = Promise.resolve(true);
+  oublierSelection();
   D = null; annules = []; refaits = []; trait = tmp = comp = masque = traitX = tmpX = compX = null;
   $("#atelier").hidden = true; $("#galerie").hidden = false;
   galerie();

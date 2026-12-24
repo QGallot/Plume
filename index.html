@@ -52,8 +52,8 @@
 
   <div id="barreBas" class="barre">
     <button id="btnPinceaux">Crayon</button>
-    <label>Taille <button type="button" data-curseur="#taille" data-pas="-2">−</button><input id="taille" type="range" min="0" max="100"><button type="button" data-curseur="#taille" data-pas="2">+</button><output id="tailleVal"></output></label>
-    <label><span id="nomOpacite">Opacité</span> <button type="button" data-curseur="#opacite" data-pas="-5">−</button><input id="opacite" type="range" min="1" max="100"><button type="button" data-curseur="#opacite" data-pas="5">+</button><output id="opaciteVal"></output></label>
+    <div class="champ">Taille <button type="button" data-curseur="#taille" data-pas="-2" aria-label="Diminuer la taille">−</button><input id="taille" type="range" min="0" max="100" aria-label="Taille"><button type="button" data-curseur="#taille" data-pas="2" aria-label="Augmenter la taille">+</button><output id="tailleVal"></output></div>
+    <div class="champ"><span id="nomOpacite">Opacité</span> <button type="button" data-curseur="#opacite" data-pas="-5" aria-label="Diminuer">−</button><input id="opacite" type="range" min="1" max="100" aria-label="Opacité ou force"><button type="button" data-curseur="#opacite" data-pas="5" aria-label="Augmenter">+</button><output id="opaciteVal"></output></div>
     <div id="options"></div>
     <button id="btnCouleur" title="Couleur"><i id="pastille"></i></button>
     <button id="btnAnnuler" title="Annuler">↶</button>
