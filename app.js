@@ -83,10 +83,10 @@ const E = {
   outil: "pinceau", pinceau: "crayon", couleur: "#2b2d42",
   tailles: {}, opacite: 100, stabilise: 35,
   forme: "ligne", formePleine: false, tolerance: 32, refTous: true,
-  symetrie: "aucune", doigtDessine: true, styletVu: false,
+  symetrie: "aucune", doigtDessine: true, styletVu: false, lasso: "libre", regle: "aucune",
 };
 Object.entries(PINCEAUX).forEach(([k, p]) => E.tailles[k] = p.taille);
-E.tailles.gomme = 40; E.tailles.forme = 8; E.tailles.texte = 90;
+E.tailles.gomme = 40; E.tailles.forme = 8; E.tailles.texte = 90; E.tailles.doigt = 50; E.tailles.flou = 70;
 
 let D = null;               // dessin ouvert : { id, nom, l, h, fond, calques, actif }
 let annules = [], refaits = [];
@@ -122,7 +122,7 @@ function apercuActif(k) {
     tmpX.drawImage(k.c, 0, 0);
     tmpX.globalCompositeOperation = modeTrait(k);
     tmpX.globalAlpha = geste.opacite;
-    tmpX.drawImage(trait, 0, 0);
+    tmpX.drawImage(limiter(trait), 0, 0);
   }
   tmpX.globalCompositeOperation = "source-over"; tmpX.globalAlpha = 1;
   return tmp;
@@ -135,7 +135,7 @@ function composer(cible) {
   if (D.fond) { cible.fillStyle = D.fond; cible.fillRect(0, 0, D.l, D.h); }
   let support = null;  // calque qui sert de masque aux calques écrêtés
   D.calques.forEach((k, i) => {
-    const source = i === D.actif && (geste || deplace) ? apercuActif(k) : k.c;
+    const source = i === D.actif && ((geste && geste.type !== "retouche") || deplace) ? apercuActif(k) : k.c;
     let image = source;
     if (!k.ecrete) support = { k, image: source };
     else if (support) {
@@ -166,6 +166,7 @@ function peindre() {
   if (!D.fond) { vx.fillStyle = damier; vx.fillRect(0, 0, D.l, D.h); }
   vx.imageSmoothingEnabled = vue.z < 3;
   vx.drawImage(comp, 0, 0);
+  dessinerAides(vx);
   if (E.symetrie !== "aucune") {
     vx.strokeStyle = "#7c5cff99"; vx.lineWidth = 2 / vue.z; vx.setLineDash([12 / vue.z, 8 / vue.z]);
     vx.beginPath();
@@ -296,6 +297,7 @@ function tracerVers(p) {
 function commencerTrait(p) {
   const gomme = E.outil === "gomme";
   if (!cal().visible) return dire("Ce calque est masqué : touche l'œil pour l'afficher.");
+  if (estRetouche(E.outil)) return commencerRetouche(p);
   const P = gomme ? { pointe: "dure", esp: .08, flux: 1, pTaille: .4, pFlux: 0 } : PINCEAUX[E.pinceau];
   geste = {
     type: E.outil === "forme" ? "forme" : "trait", gomme,
@@ -311,25 +313,30 @@ function commencerTrait(p) {
 }
 function continuerTrait(p) {
   if (geste.type === "forme") return dessinerForme(p);
-  const k = 1 - E.stabilise / 100 * .9, l = geste.lisse;
+  if (geste.type === "retouche") return continuerRetouche(p);
+  const regle = E.outil === "pinceau" && E.regle !== "aucune";
+  if (regle) p = suivreRegle(p);
+  const k = regle ? 1 : 1 - E.stabilise / 100 * .9, l = geste.lisse;
   geste.lisse = { x: l.x + (p.x - l.x) * k, y: l.y + (p.y - l.y) * k, pression: l.pression + (p.pression - l.pression) * .5 };
   geste.brut = p;
   tracerVers(geste.lisse);
   rendre();
 }
 function finirTrait() {
+  if (geste.type === "retouche") return finirRetouche();
   const g = geste;
   if (g.brut) tracerVers({ ...g.brut, pression: g.lisse.pression });
   const k = cal();
   modifierPixels(k, g.rect, c => {
     c.globalAlpha = g.opacite;
     c.globalCompositeOperation = modeTrait(k);
-    c.drawImage(trait, 0, 0);
+    c.drawImage(limiter(trait), 0, 0);
   });
   if (!g.gomme) ajouterRecente(g.couleur);
   abandonnerTrait(); majCalques();
 }
 function abandonnerTrait() {
+  if (geste && geste.type === "retouche") abandonnerRetouche();
   geste = null;
   traitX.globalAlpha = 1; traitX.clearRect(0, 0, D.l, D.h);
   rendre();
@@ -373,10 +380,9 @@ function dessinerForme(p) {
 }
 
 /* ---------- Remplissage ---------- */
-function remplir(p) {
+function zoneDeCouleur(p) {
   const px = Math.floor(p.x), py = Math.floor(p.y), L = D.l, H = D.h;
   if (px < 0 || py < 0 || px >= L || py >= H) return;
-  if (!cal().visible) return dire("Ce calque est masqué.");
   if (E.refTous) composer(compX);
   const src = (E.refTous ? compX : ctx2d(cal().c)).getImageData(0, 0, L, H).data;
   const o = (py * L + px) * 4, ref = [src[o], src[o + 1], src[o + 2], src[o + 3]];
@@ -409,11 +415,17 @@ function remplir(p) {
     if (x > 0) pose(i - 1); if (x < L - 1) pose(i + 1); if (y > 0) pose(i - L); if (y < H - 1) pose(i + L);
   }
   mx.putImageData(img, 0, 0);
+  return { masque, rect: { x1: x1 - 1, y1: y1 - 1, x2: x2 + 2, y2: y2 + 2 } };
+}
+function remplir(p) {
   const k = cal();
-  modifierPixels(k, { x1: x1 - 1, y1: y1 - 1, x2: x2 + 2, y2: y2 + 2 }, c => {
+  if (!k.visible) return dire("Ce calque est masqué.");
+  const z = zoneDeCouleur(p);
+  if (!z) return;
+  modifierPixels(k, z.rect, c => {
     c.globalAlpha = E.opacite / 100;
     c.globalCompositeOperation = k.alpha ? "source-atop" : "source-over";
-    c.drawImage(masque, 0, 0);
+    c.drawImage(limiter(z.masque), 0, 0);
   });
   ajouterRecente(E.couleur); majCalques(); rendre();
 }
@@ -456,13 +468,18 @@ function preparerDeplacement() {
   deplace = { x: 0, y: 0, echelle: 1, angle: 0, miroir: 1 };
   rendre();
 }
-function dessinerDeplace(c) {
+function dessinerDeplace(c, source = cal().c) {
   const d = deplace;
   c.save();
+  if (sel) {   // le reste du calque ne bouge pas
+    c.drawImage(source, 0, 0);
+    c.globalCompositeOperation = "destination-out"; c.drawImage(sel, 0, 0);
+    c.globalCompositeOperation = "source-over";
+  }
   c.translate(D.l / 2 + d.x, D.h / 2 + d.y);
   c.rotate(d.angle * Math.PI / 180);
   c.scale(d.echelle * d.miroir, d.echelle);
-  c.drawImage(cal().c, -D.l / 2, -D.h / 2);
+  c.drawImage(limiter(source), -D.l / 2, -D.h / 2);
   c.restore();
 }
 function validerDeplacement() {
@@ -472,11 +489,15 @@ function validerDeplacement() {
     modifierPixels(cal(), { x1: 0, y1: 0, x2: D.l, y2: D.h }, c => {
       const source = copie(cal().c);
       c.clearRect(0, 0, D.l, D.h);
-      c.translate(D.l / 2 + d.x, D.h / 2 + d.y);
-      c.rotate(d.angle * Math.PI / 180);
-      c.scale(d.echelle * d.miroir, d.echelle);
-      c.drawImage(source, -D.l / 2, -D.h / 2);
+      dessinerDeplace(c, source);
     });
+    if (sel) {   // la sélection suit ce qui a été déplacé
+      const m = creer(D.l, D.h), x = ctx2d(m);
+      x.translate(D.l / 2 + d.x, D.h / 2 + d.y); x.rotate(d.angle * Math.PI / 180); x.scale(d.echelle * d.miroir, d.echelle);
+      x.drawImage(sel, -D.l / 2, -D.h / 2);
+      deplace = null; definirSelection(m);
+      if (E.outil === "deplacer") deplace = null;
+    }
   }
   deplace = null; majCalques(); rendre();
 }
@@ -534,7 +555,8 @@ vueC.addEventListener("pointerdown", e => {
   const p = point(e);
   if (E.outil === "deplacer") glisse = { id: e.pointerId, calque: true, ...p };
   else if (E.outil === "pipette") pipette(p);
-  else if (E.outil === "remplir" || E.outil === "texte") glisse = { id: e.pointerId, clic: true, ...ecran(e) };
+  else if (E.outil === "lasso") glisse = { id: e.pointerId, pts: [p] };
+  else if (E.outil === "remplir" || E.outil === "texte" || E.outil === "baguette") glisse = { id: e.pointerId, clic: true, ...ecran(e) };
   else commencerTrait(p);
 });
 vueC.addEventListener("pointermove", e => {
@@ -560,6 +582,7 @@ vueC.addEventListener("pointermove", e => {
   }
   if (glisse && glisse.id === e.pointerId) {
     if (glisse.clic) return;
+    if (glisse.pts) { glisse.pts.push(point(e)); return rafraichir(); }
     if (glisse.calque) {
       const p = point(e);
       if (!deplace) preparerDeplacement();
@@ -581,9 +604,10 @@ function lacher(e, annule) {
   if (!D) return;
   const etaitDoigt = doigts.delete(e.pointerId);
   if (glisse && glisse.id === e.pointerId) {
-    if (glisse.clic && !annule) {
+    if (glisse.pts) { const pts = glisse.pts; glisse = null; if (!annule) selectionnerContour(pts, E.lasso === "rectangle"); rafraichir(); }
+    else if (glisse.clic && !annule) {
       const s = ecran(e);
-      if (Math.hypot(s.x - glisse.x, s.y - glisse.y) < 20) (E.outil === "remplir" ? remplir : ecrire)(point(e));
+      if (Math.hypot(s.x - glisse.x, s.y - glisse.y) < 20) ({ remplir, texte: ecrire, baguette })[E.outil](point(e));
     }
     glisse = null;
   }
@@ -618,13 +642,14 @@ const cleTaille = () => E.outil === "pinceau" ? E.pinceau : E.outil;
 // curseur non linéaire : précis sur les petites tailles
 const versTaille = v => Math.max(1, Math.round(Math.pow(v / 100, 2) * 300));
 function majBarre() {
-  const avecTaille = ["pinceau", "gomme", "forme", "texte"].includes(E.outil);
+  const avecTaille = ["pinceau", "gomme", "forme", "texte", "doigt", "flou"].includes(E.outil);
   $("#taille").parentElement.hidden = !avecTaille;
   if (avecTaille) {
     const t = E.tailles[cleTaille()];
     $("#taille").value = Math.sqrt(t / 300) * 100; $("#tailleVal").textContent = t;
   }
-  $("#opacite").parentElement.hidden = ["pipette", "deplacer"].includes(E.outil);
+  $("#opacite").parentElement.hidden = ["pipette", "deplacer", "lasso", "baguette"].includes(E.outil);
+  $("#nomOpacite").textContent = estRetouche(E.outil) ? "Force" : "Opacité";
   $("#opacite").value = E.opacite; $("#opaciteVal").textContent = E.opacite + " %";
   $("#btnPinceaux").hidden = E.outil !== "pinceau";
   $("#btnPinceaux").textContent = "🖌️ " + PINCEAUX[E.pinceau].nom;
@@ -640,7 +665,20 @@ function majBarre() {
     i.oninput = () => E[cle] = +i.value;
     l.append(texte, i); o.append(l);
   };
-  if (E.outil === "pinceau") curseur("Lissage", 95, "stabilise");
+  if (E.outil === "pinceau") {
+    curseur("Lissage", 95, "stabilise");
+    bouton(REGLES[E.regle], E.regle !== "aucune", () => { const c = Object.keys(REGLES); E.regle = c[(c.indexOf(E.regle) + 1) % c.length]; majBarre(); });
+  }
+  if (E.outil === "lasso") [["libre", "Libre"], ["rectangle", "Rectangle"]].forEach(([k, n]) =>
+    bouton(n, E.lasso === k, () => { E.lasso = k; majBarre(); }));
+  if (E.outil === "baguette") {
+    curseur("Tolérance", 120, "tolerance");
+    bouton("Suivre tous les calques", E.refTous, () => { E.refTous = !E.refTous; majBarre(); });
+  }
+  if (sel) {
+    bouton("Inverser la sélection", false, inverserSelection);
+    bouton("Désélectionner", false, () => definirSelection(null));
+  }
   if (E.outil === "forme") {
     [["ligne", "Ligne"], ["rectangle", "Rectangle"], ["ovale", "Ovale"], ["coeur", "Cœur"]].forEach(([k, n]) =>
       bouton(n, E.forme === k, () => { E.forme = k; majBarre(); }));
@@ -669,20 +707,20 @@ function choisirOutil(o) {
   if (o === "deplacer") preparerDeplacement();
   majBarre();
 }
-document.querySelectorAll("#outils button").forEach(b => b.onclick = () => { fermerPanneaux(); choisirOutil(b.dataset.outil); });
+document.querySelectorAll("#outils button[data-outil]").forEach(b => b.onclick = () => { fermerPanneaux(); choisirOutil(b.dataset.outil); });
 $("#taille").oninput = e => { E.tailles[cleTaille()] = versTaille(e.target.value); $("#tailleVal").textContent = E.tailles[cleTaille()]; };
 $("#opacite").oninput = e => { E.opacite = +e.target.value; $("#opaciteVal").textContent = E.opacite + " %"; };
 
 /* ---------- Panneaux ---------- */
-const panneaux = ["#panPinceaux", "#panCouleur", "#panCalques", "#panFormat"];
+const panneaux = ["#panPinceaux", "#panCouleur", "#panCalques", "#panFormat", "#panFiltres"];
 function fermerPanneaux(sauf) { panneaux.forEach(p => { if (p !== sauf) $(p).hidden = true; }); }
 // Les barres passent sur deux lignes en portrait : les panneaux ne doivent pas les recouvrir
 function placerPanneaux() {
   const haut = $("#barreHaut").getBoundingClientRect().bottom, bas = innerHeight - $("#barreBas").getBoundingClientRect().top;
-  for (const p of ["#panCalques", "#panFormat"]) {
+  for (const p of ["#panFormat", "#panFiltres"]) {
     $(p).style.top = haut + 6 + "px"; $(p).style.maxHeight = innerHeight - haut - 16 + "px";
   }
-  for (const p of ["#panPinceaux", "#panCouleur"]) {
+  for (const p of ["#panPinceaux", "#panCouleur", "#panCalques"]) {
     $(p).style.bottom = bas + 6 + "px"; $(p).style.maxHeight = innerHeight - bas - 16 + "px";
   }
 }
@@ -927,7 +965,7 @@ function changerFormat(l, h, quarts = 0) {
   });
   const apres = { l, h, calques, actif: D.actif };
   const poser = s => {
-    D.l = s.l; D.h = s.h; D.calques = [...s.calques]; D.actif = s.actif;
+    oublierSelection(); D.l = s.l; D.h = s.h; D.calques = [...s.calques]; D.actif = s.actif;
     creerSurfaces(s.l, s.h); centrer(); rendre();
   };
   poser(apres);
@@ -1014,7 +1052,7 @@ addEventListener("pagehide", mettreAlAbri);
 function preparer(d) {
   D = d; annules = []; refaits = []; geste = null; deplace = null; dessinateur = null; doigts.clear();
   glisse = pincement = tape = null; aSauver = false; depuis = 0; clearTimeout(minuterie); quitterQuandMeme = 0;
-  creerSurfaces(d.l, d.h);
+  oublierSelection(); creerSurfaces(d.l, d.h);
   memoireMax = (navigator.deviceMemory || 4) <= 2 ? 90e6 : 220e6;
   $("#galerie").hidden = true; $("#atelier").hidden = false;
   fermerPanneaux(); choisirOutil("pinceau"); majHistorique(); majCouleur();

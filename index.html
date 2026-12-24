@@ -25,35 +25,40 @@
   <div id="barreHaut" class="barre">
     <button id="btnRetour" title="Mes dessins">⬅ Mes dessins</button>
     <span class="ressort"></span>
-    <button id="btnAnnuler" title="Annuler">↶</button>
-    <button id="btnRefaire" title="Refaire">↷</button>
     <button id="btnSymetrie">Symétrie</button>
     <button id="btnMiroirVue">Retourner la vue</button>
     <button id="btnCentrer">Centrer</button>
     <button id="btnFormat">Format</button>
     <button id="btnImporter">Photo</button>
     <button id="btnExporter">Partager</button>
-    <button id="btnCalques">Calques</button>
   </div>
 
   <div id="outils" class="barre">
     <button data-outil="pinceau" class="actif"><b>🖌️</b>Pinceau</button>
     <button data-outil="gomme"><b>🧽</b>Gomme</button>
+    <button data-outil="doigt"><b>👆</b>Étaler</button>
+    <button data-outil="flou"><b>🌫️</b>Flou</button>
     <button data-outil="remplir"><b>🪣</b>Remplir</button>
     <button data-outil="pipette"><b>💧</b>Pipette</button>
     <button data-outil="forme"><b>📐</b>Formes</button>
     <button data-outil="texte"><b>🔤</b>Texte</button>
     <button data-outil="deplacer"><b>✋</b>Déplacer</button>
+    <button data-outil="lasso"><b>✂️</b>Lasso</button>
+    <button data-outil="baguette"><b>🪄</b>Baguette</button>
+    <button id="btnFiltres"><b>✨</b>Filtres</button>
   </div>
 
   <div id="scene"><canvas id="vue"></canvas></div>
 
   <div id="barreBas" class="barre">
     <button id="btnPinceaux">Crayon</button>
-    <label>Taille <input id="taille" type="range" min="0" max="100"><output id="tailleVal"></output></label>
-    <label>Opacité <input id="opacite" type="range" min="1" max="100"><output id="opaciteVal"></output></label>
+    <label>Taille <button type="button" data-curseur="#taille" data-pas="-2">−</button><input id="taille" type="range" min="0" max="100"><button type="button" data-curseur="#taille" data-pas="2">+</button><output id="tailleVal"></output></label>
+    <label><span id="nomOpacite">Opacité</span> <button type="button" data-curseur="#opacite" data-pas="-5">−</button><input id="opacite" type="range" min="1" max="100"><button type="button" data-curseur="#opacite" data-pas="5">+</button><output id="opaciteVal"></output></label>
     <div id="options"></div>
     <button id="btnCouleur" title="Couleur"><i id="pastille"></i></button>
+    <button id="btnAnnuler" title="Annuler">↶</button>
+    <button id="btnRefaire" title="Refaire">↷</button>
+    <button id="btnCalques">Calques</button>
   </div>
 
   <div id="panPinceaux" class="panneau" hidden></div>
@@ -65,6 +70,11 @@
     <div id="palette" class="pastilles"></div>
     <small>Dernières couleurs</small>
     <div id="recentes" class="pastilles"></div>
+  </div>
+
+  <div id="panFiltres" class="panneau" hidden>
+    <small>Filtres du calque (ou de la sélection)</small>
+    <div id="listeFiltres"></div>
   </div>
 
   <div id="panFormat" class="panneau" hidden>
@@ -146,5 +156,6 @@
 
 <div id="toast" hidden></div>
 <script src="app.js"></script>
+<script src="outils.js"></script>
 </body>
 </html>

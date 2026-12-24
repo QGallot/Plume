@@ -72,3 +72,11 @@ dialog label:not(.ligne){display:flex;flex-direction:column;gap:4px}
 #panFormat{right:12px;top:64px;width:320px}
 #apercuPhoto{width:100%;max-height:45dvh;object-fit:contain;background:#141222;border-radius:12px}
 .centre{justify-content:center}
+
+#panCalques{top:auto;bottom:72px}
+#panFiltres{right:12px;top:64px;width:250px}
+#listeFiltres{display:flex;flex-direction:column;gap:6px}
+#listeFiltres button{flex:none}
+#barreBas label button{padding:0;width:40px}
+#barreBas input[type=range]{width:100px}
+@media (max-height:900px){#outils{display:grid;grid-template-columns:auto auto;align-content:start;gap:6px}}
